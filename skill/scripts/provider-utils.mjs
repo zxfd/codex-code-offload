@@ -249,15 +249,6 @@ export async function retryRecoverableStage({ action, recover, retries = 3, onBe
   }
 }
 
-async function waitForVisibleAnswer(answer, deadline, checkInterrupted) {
-  while (Date.now() < deadline) {
-    if (typeof checkInterrupted === 'function') await checkInterrupted();
-    if (await locatorVisible(answer)) return;
-    await new Promise(resolveTimeout => setTimeout(resolveTimeout, 500));
-  }
-  throw new Error('provider answer did not become visible before timeout');
-}
-
 async function readAssistantAnswerText(answer) {
   const innerText = await answer.innerText({ timeoutMs: 10_000 });
   if (!/[\u0000-\u001F\u007F]/u.test(innerText) || typeof answer.evaluate !== 'function') {
@@ -276,23 +267,50 @@ async function readAssistantAnswerText(answer) {
   return innerText;
 }
 
-export const DEFAULT_PROVIDER_ANSWER_TIMEOUT_MS = 600_000;
+export const DEFAULT_PROVIDER_ANSWER_TIMEOUT_MS = 180_000;
 
-export async function waitForAssistantAnswer({ answer, stopButtons = [], timeoutMs = DEFAULT_PROVIDER_ANSWER_TIMEOUT_MS, checkInterrupted }) {
-  const deadline = Date.now() + timeoutMs;
-  await waitForVisibleAnswer(answer, deadline, checkInterrupted);
+export async function waitForAssistantAnswer({
+  answer,
+  stopButtons = [],
+  timeoutMs = DEFAULT_PROVIDER_ANSWER_TIMEOUT_MS,
+  generationTimeoutMs = timeoutMs,
+  checkInterrupted,
+}) {
+  const startedAt = Date.now();
+  const baseTimeoutMs = Number(timeoutMs);
+  const maximumTimeoutMs = Math.max(baseTimeoutMs, Number(generationTimeoutMs) || baseTimeoutMs);
+  const baseDeadline = startedAt + baseTimeoutMs;
+  const maximumDeadline = startedAt + maximumTimeoutMs;
+  let deadline = baseDeadline;
+  let extendedForGeneration = false;
+  let answerObserved = false;
   let previous = '';
   let stableSamples = 0;
   let generationObserved = false;
-  while (Date.now() < deadline) {
+  while (true) {
     if (typeof checkInterrupted === 'function') await checkInterrupted();
-    if (!await locatorVisible(answer)) {
-      await new Promise(resolveTimeout => setTimeout(resolveTimeout, 500));
+    const answerVisible = await locatorVisible(answer);
+    const generating = (await Promise.all(stopButtons.map(locatorVisible))).some(Boolean);
+    answerObserved ||= answerVisible;
+    generationObserved ||= generating;
+    if (Date.now() >= deadline) {
+      if (!extendedForGeneration && generating && maximumDeadline > baseDeadline) {
+        deadline = maximumDeadline;
+        extendedForGeneration = true;
+      } else {
+        throw new Error(answerObserved
+          ? 'provider answer did not finish before timeout'
+          : 'provider answer did not become visible before timeout');
+      }
+    }
+    if (!answerVisible) {
+      await new Promise(resolveTimeout => setTimeout(
+        resolveTimeout,
+        Math.min(500, Math.max(1, deadline - Date.now())),
+      ));
       continue;
     }
     const current = await readAssistantAnswerText(answer);
-    const generating = (await Promise.all(stopButtons.map(locatorVisible))).some(Boolean);
-    generationObserved ||= generating;
     if (!generating && current && current === previous) {
       stableSamples += 1;
       if (stableSamples >= 2) return normalizeAnswer(current);
@@ -300,9 +318,12 @@ export async function waitForAssistantAnswer({ answer, stopButtons = [], timeout
       stableSamples = 0;
     }
     previous = current;
-    await new Promise(resolveTimeout => setTimeout(resolveTimeout, generationObserved ? 1_000 : 1_500));
+    const sampleDelayMs = generationObserved ? 1_000 : 1_500;
+    await new Promise(resolveTimeout => setTimeout(
+      resolveTimeout,
+      Math.min(sampleDelayMs, Math.max(1, deadline - Date.now())),
+    ));
   }
-  throw new Error('provider answer did not finish before timeout');
 }
 
 export function normalizeAnswer(answer, maximumLength = 8_000) {

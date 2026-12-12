@@ -1,35 +1,34 @@
 ---
 name: repo-execution
-description: Apply stable repository execution conventions for code navigation, scoped Git changes and commits, and human-versus-machine file naming. Use for repository implementation, refactoring, debugging, file organization, or rename tasks.
+description: Apply scoped repository conventions for code navigation, authorized Git actions, and human-versus-machine file naming. Use for repository implementation, refactoring, debugging, file organization, or rename tasks.
 ---
 
 # Repository Execution
 
 Apply these stable repository conventions. Let more specific project rules and platform requirements take precedence.
 
-## CodeGraph
+## Code navigation
 
-- Check whether the repository root contains `.codegraph/` before code-structure work.
-- When it exists and the task requires understanding structure, locating symbols or implementations, analyzing calls, or tracing cross-file data flow or dependencies, prefer CodeGraph:
-  - Use `codegraph_explore` when its MCP tool is available.
-  - Otherwise run `codegraph explore "<symbol names or question>"`.
-- Do not create an index when `.codegraph/` is absent.
-- Supplement CodeGraph with `rg`, Git, focused file reads, tests, or other local tools when useful.
-- Skip CodeGraph for a simple mechanical change whose exact file and location are already known.
+- Use an existing CodeGraph index when it is available and cross-file relationships make it useful.
+- If CodeGraph or its index is unavailable, continue with narrow `rg` queries, symbols, Git, and focused file reads. Do not initialize an index or create a commit merely to locate code.
+- Skip CodeGraph when the exact file and location are already known.
 
-## Git and commits
+## Git actions
 
 - Preserve unrelated user changes; do not overwrite, restore, delete, or stage them.
 - Modify only files needed for the current task.
-- Before a commit, inspect the task-relevant diff, run the smallest sufficient verification, stage only task files or hunks, and confirm that the commit is non-empty and free of unrelated changes.
-- Make a separate commit only for a key, independently verifiable unit. Do not commit mechanically after minor edits or split solely to reach a commit count.
-- Use Conventional Commit / Angular-style subjects by default: `type(scope): 中文概要`.
-- 每次功能开发完成且验收成功后，必须先按既有提交前检查完成提交，再立即推送到当前配置的上游分支（`HEAD` -> `@{u}`）；不得把“适时提交”解释为可以跳过提交或推送。
-- Keep the pre-commit checks above unchanged.
-- Do not perform force-push, publish non-target branches, or any unrelated remote action.
-- If no upstream is configured, stop and report the failure with the branch context; do not continue.
-- After push, verify success by comparing `git rev-parse HEAD` with `git rev-parse @\{u\}` and report the result.
-- If push fails, stop and report the failure; do not attempt unrelated recovery actions in-place.
+- Commit, push, publish, and other remote actions only when the current user request or an applicable project rule authorizes them. Local implementation and validation do not imply that authorization.
+- Before an authorized commit, inspect the task-relevant diff, use the applicable verification evidence described below, stage only task files or hunks, and confirm that the commit is non-empty and free of unrelated changes. Do not repeat valid verification solely for the commit.
+- Make a separate commit only for a key, independently verifiable unit. Use Conventional Commit / Angular-style subjects by default: `type(scope): 中文概要`.
+- Before an authorized push, resolve the intended branch and upstream. A missing upstream does not block local delivery; report it only when a requested push cannot proceed.
+- After an authorized push, verify the intended remote ref matches local `HEAD`. Do not force-push or modify unrelated branches.
+
+## Delivery verification
+
+- For runnable behavior changes, start the modified version through its real entry point and follow a representative input through the affected user flow to the intended result. Check the resulting page, artifact, or persisted state. Use real integrations within the user's authorization; confirm that the running process and workspace dependencies resolve to the current changes.
+- Tests, builds, mocks, isolated renders, and local browser fixtures provide supporting evidence; they do not establish that the connected user flow works. Verify the affected flow, without expanding into unrelated journeys.
+- If the flow fails, continue diagnosis and repair. If a concrete obstacle requires user intervention, report the last verified step, the obstacle, and the remaining acceptance work. Listing an unrun end-to-end check is not a substitute for performing it, and partial verification must not be presented as task completion. Honor authorization boundaries and report the exact endpoint verified.
+- Documentation, comments, and instruction changes need verification proportionate to their effects. Reuse still-valid evidence for unaffected behavior.
 
 ## File and directory names
 
@@ -39,10 +38,10 @@ Apply these stable repository conventions. Let more specific project rules and p
 - Before renaming an existing path, check code and configuration references, imports, shell scripts, CI, documentation links, and build or deployment configuration. Update affected references and run appropriate verification after the rename.
 - In version-controlled repositories, use a Git-recognized move when practical.
 
-## Skill 安装完整性校验（新建/编辑任何自定义 Skill 后必做）
+## Skill installation integrity
 
-- 完成自定义 Skill（含新建、编辑、升级文件后）并声明可用前，必须先运行安装完整性校验。
-- 显式指定源码目录与当前运行时实际发现的安装目录：
+- Run installation integrity verification only when the source directory and discovered installation directory are different locations and you are about to claim that the installed copy is usable. A discovered symlink that resolves to the source does not require a content comparison.
+- Pass both locations explicitly:
 
 ```sh
 node /Users/gin/.agents/skills/repo-execution/scripts/verify-installed-skill.mjs \
@@ -50,5 +49,4 @@ node /Users/gin/.agents/skills/repo-execution/scripts/verify-installed-skill.mjs
   --installed /abs/path/to/discovered/skill
 ```
 
-- 检查会递归核验 source 侧每个文件在 installed 侧是否存在、是否为可解析的常规文件，以及内容摘要是否一致；已安装的文件级软链接受支持。
-- 结果必须通过（exit code 为 0）才可标记 Skill 为已安装或可用；失败时按 `kind` 与 `remediation` 修复、重新安装并复检。
+- The checker recursively verifies that every source file exists in the installed copy and has matching content. A passing result supports only the installation-consistency claim; validate the Skill itself separately in proportion to the change.

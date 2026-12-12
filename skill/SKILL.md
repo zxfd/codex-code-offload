@@ -1,21 +1,21 @@
 ---
 name: agentchat-code-offload
-description: Token-first Web-LLM gateway for code, logs, documents, OCR, and selected image reasoning. Use when raw source, extracted text, OCR, logs, or visual evidence would materially enlarge the originating Codex context; keep small direct work local. Packages only selected task-scoped inputs and uses connected Chrome with configured provider fallback; Web LLMs reason only and Codex retains execution authority.
+description: Send task-scoped code, logs, documents, OCR, or selected images to an already available Web-LLM adapter when substantial synthesis offers clear net benefit after setup, waiting, privacy review, and local verification. Keep ordinary direct work local.
 ---
 
-# Token-First Web-LLM Reasoning System
+# Web-LLM Reasoning Gateway
 
-Use this Skill after the token-first gate below. The primary objective is to reduce tokens consumed by the originating Codex model while preserving correctness, confidentiality, and local verification. Browser latency matters, but speed is not the sole optimizer.
+Use this Skill only when an already available Provider adapter can materially reduce local context or synthesis work while preserving correctness, confidentiality, and local verification. Do not restore a stale browser host, install an old routing Skill, or rebuild browser transport merely to offload a request.
 
-## 1. Route before reading source
+## 1. Decide by net benefit before reading large bodies
 
 Estimate the raw content that would otherwise enter Codex before reading it. Count source, logs, extracted document text, OCR, image inspection, previous answers, and likely follow-up evidence; do not count local commands that run without returning large output to Codex.
 
-Use these bands as heuristics, not false precision:
+These size bands are diagnostic hints, not routing requirements:
 
 - **SMALL — local by default:** under about 800 Codex input tokens, at most two focused snippets or one short clean image region, and no cross-source synthesis.
 - **MEDIUM — choose by leverage:** about 800–2500 tokens. Offload when the task crosses files/pages/sources, needs synthesis or diagnosis, contains ambiguous OCR/visual evidence, or is likely to trigger another large read. Keep it local when the answer is a direct fact or deterministic short edit.
-- **LARGE — Web by default:** over about 2500 tokens, at least three relevant files/pages/sources, over roughly 200 lines of logs, long OCR, or any task where Codex would otherwise ingest a substantial raw body.
+- **LARGE — compare total cost:** over about 2500 tokens, several relevant files/pages/sources, long logs, or long OCR may benefit from offload when the existing adapter is ready and the result still needs less local rework than direct handling.
 
 Classify the execution path:
 
@@ -31,9 +31,9 @@ Apply this routing matrix:
 | Work | Default | Switch condition |
 | --- | --- | --- |
 | Mechanical edit or local command | `LOCAL_EXEC` | If output is large, filter locally or use `LOCAL_PREPROCESS_TO_WEB` |
-| Root cause, architecture, refactor, review | `WEB_TEXT` | Keep local only when all relevant context stays SMALL |
-| Logs or test failures | `LOCAL_EXEC` for a short error; otherwise `WEB_TEXT` | Offload around 200+ relevant lines or when multiple failures must be correlated |
-| Documents | `WEB_TEXT` for synthesis; `LOCAL_EXEC` for direct lookup | Prefer Web around 2500+ extracted tokens, 3+ sections/sources, or cross-document reasoning |
+| Root cause, architecture, refactor, review | Choose by synthesis cost | Use `WEB_TEXT` when the available adapter has clear net benefit |
+| Logs or test failures | `LOCAL_EXEC` for focused evidence | Use `WEB_TEXT` when several failures must be correlated and local filtering is insufficient |
+| Documents | `LOCAL_EXEC` for direct lookup | Use `WEB_TEXT` for substantial cross-document synthesis when the external route is already available |
 | OCR | `LOCAL_EXEC` for one clean short region | Use `LOCAL_PREPROCESS_TO_WEB` for long clean OCR; use `WEB_MULTIMODAL` for handwriting, blur, tables, columns, mixed graphics, or contextual correction |
 | Screenshots, UI, charts, diagrams | `WEB_MULTIMODAL` when pixels affect the answer | Keep local for metadata, crop, simple exact color/size/pixel checks |
 | Research | local connectors/browser gather primary evidence | Use `WEB_TEXT` to synthesize 3+ substantial sources or more than about 2500 gathered tokens |
@@ -42,7 +42,7 @@ Apply this routing matrix:
 Stop or change route when expected savings disappear:
 
 - Do not offload a one-line answer, direct quote, single error string, or known exact patch merely because the Skill is available.
-- After one Provider fails, use the configured fallback. If all Providers fail, obey the route's configured local-fallback behavior; do not repeat the identical external request.
+- After one Provider fails, use the configured fallback. If all Providers fail and the request has no explicit isolation boundary, return to local handling. Isolation routes remain fail-closed; do not repeat the identical external request.
 - After two unusable external conclusions or two local rework cycles on the same task, stop further offload and change strategy.
 - Continue the same external request only when the requested incremental context is smaller than repacking and remains within three total context rounds.
 - Never load a large local preprocessing result into Codex just to decide whether to offload it; use byte/line/page/token estimates and bounded samples.
@@ -61,7 +61,9 @@ Codex may first use `rg`, CodeGraph when indexed, symbols, import/export search,
 
 ## 3. Provider order and browser transport
 
-All providers run in the user's connected Chrome extension by default, so automation rendering does not compete with the Codex app UI. Select it explicitly with `agent.browsers.get('chrome')`; never use `getForUrl()`, `getDefault()`, or the Codex built-in Browser for Web-LLM Provider requests. The runner requires the explicit `browserChannel: 'chrome'` marker, so a browser-channel mistake fails before a prompt is sent.
+Use the controlled browser object and Provider adapter already available in the current runtime. The runner requires `browserChannel: 'chrome'` for this installed implementation. If that adapter is unavailable, treat external offload as unavailable and continue locally when the request has no isolation requirement. Do not recover obsolete host APIs, load a retired browser-routing Skill, or create a second browser architecture for the request.
+
+Use `skill/scripts/browser-client-entry.mjs` only when the active runtime needs to resolve this repository's installed Browser Adapter entry. Keep host-specific discovery inside that adapter boundary.
 
 Provider order is configured in:
 
@@ -73,7 +75,7 @@ Routing priority:
 
 | 内容类型 | 外部 Provider 顺序 | 外部均不可用时 |
 | --- | --- | --- |
-| 纯文本（代码、日志、提取后的 PDF/DOCX/文本） | ChatGPT → DeepSeek → Qwen → Gemini | 报告不可用，不静默改为本地推理 |
+| 纯文本（代码、日志、提取后的 PDF/DOCX/文本） | ChatGPT → DeepSeek → Qwen → Gemini | 无隔离要求时返回本地处理 |
 | 图片语义推理 | ChatGPT → Gemini → Qwen | 返回 `localFallback: true`，由 Codex 本地处理 |
 
 `runProviderFallback` 默认走纯文本；调用方在请求实际包含已批准图片时必须标记 `requestMetadata: { modality: 'multimodal' }`。这个字段只选择 Provider 路由，不会自动上传图片，也不是 Provider 已看见图片的证据。当前通用 runner 仍只传文本；真实图片请求必须走下方“图片语义推理路径”，由受控 Chrome 在发送前附加图片并确认附件就绪。PDF、DOCX 等文档仍先在本地提取为文本，所以普通文档分析属于纯文本路由；只有版式本身影响结论时，才允许上传最少的选定页面图。
@@ -117,7 +119,7 @@ For every Provider, a first-round request uses its own new Chrome tab and must c
 
 DeepSeek's official service context window is 1M tokens, but its limit covers the combined input and generated output. The configured browser guard therefore reserves 350K tokens for reasoning/output and skips DeepSeek before opening the page when a deliberately conservative local estimate exceeds 650K input tokens. A skipped request records `input_token_budget` and continues to Qwen; it does not mark DeepSeek unhealthy.
 
-Web-LLM answer waits use a 600-second default. Because `深度思考` can take longer to finish, the DeepSeek Adapter resolves the answer wait budget after confirming the toggle: the configured 350K reserved-output profile allows up to 900 seconds, while other deep-thinking requests receive at least 720 seconds. The stop-generation control remains authoritative during this extended wait. These budgets reduce false timeout fallbacks for a usable Provider; they cannot guarantee a 99% success rate against external service, browser, login, or network failures.
+Web-LLM answer waits use a 180-second default. A caller-supplied longer budget is preserved. For DeepSeek deep thinking, the configured 350K reserved-output profile permits a ceiling of at least 900 seconds and other deep-thinking requests permit at least 300 seconds, but the wait extends beyond the base budget only when the live stop-generation control still shows that the answer is generating. This is a bounded UI-state check, not invented progress renewal.
 
 ## 4. Start a LEVEL 1 request
 
@@ -146,7 +148,7 @@ The adapter generates the only output contract for the chosen role. Do not add a
 
 ### Default document-reasoning path
 
-When the user gives a document and asks a LEVEL 1 document question, select this path automatically; they do not need to spell out `$agentchat-code-offload`. Use it for `.pdf`, `.docx`, `.rtf`, `.txt`, `.md`, `.markdown`, `.html`, and `.htm` files only.
+After the net-benefit gate selects external reasoning for a LEVEL 1 document question, use this path for `.pdf`, `.docx`, `.rtf`, `.txt`, `.md`, `.markdown`, `.html`, and `.htm` files only.
 
 ```sh
 ~/.local/share/codex-code-offload/codex-agentchat-offload.mjs \
@@ -174,14 +176,14 @@ Programmatic browser boundary: text fill, image clipboard writes, paste, send, w
 
 For the `web-llm-page-extract` flow, the text route additionally accepts `requestMetadata.text_transport = 'system_clipboard'`. This mode is fail-closed and currently ChatGPT-only: the configured route must contain exactly one Provider with `local_fallback: false`, structured validation must be enabled, and the caller must provide the bounded DOM byte count, SHA-256, and source URL. After the caller writes the bounded DOM with macOS `pbcopy`, the ChatGPT adapter reads it back with `pbpaste`, verifies the byte count and SHA-256, mirrors it into the controlled browser's ephemeral clipboard, clears and focuses the fixed composer, performs `ControlOrMeta+V`, and verifies the composer against the same receipt. If the current ChatGPT editor swallows that automated paste and the composer remains strictly empty, the adapter may use a fixed fill with that same verified clipboard text; any non-empty mismatch still fails closed, and the returned receipt records the insertion method. It then clears the ephemeral clipboard, appends only the short extraction instruction, and follows the normal request-scoped response and archive lifecycle. Clipboard or DOM text never appears in event logs or returned receipts.
 
-For the generic text route, read `BROWSER_PROMPT_FILE` and `OFFLOAD_REQUEST_FILE` from the command output. Open the provider only through connected Chrome and run the generic runner. The browser connection must follow the Chrome Browser Skill first.
+For the generic text route, read `BROWSER_PROMPT_FILE` and `OFFLOAD_REQUEST_FILE` from the command output. Pass the controlled browser already available in the current runtime to the generic runner.
 
 ```js
 const { homedir } = await import('node:os');
 const { runProviderFallback } = await import(homedir() + '/.codex/skills/agentchat-code-offload/scripts/web-provider-runner.mjs');
 globalThis.webReasoningTabs ??= new Map();
 const result = await runProviderFallback({
-  browser: globalThis.chrome,
+  browser: currentControlledBrowser,
   browserChannel: 'chrome',
   promptPath: '<BROWSER_PROMPT_FILE>',
   role: 'root_cause',
@@ -261,4 +263,4 @@ For ChatGPT specifically, the completed answer must also be attached to a newly 
 
 ## 8. Rollback
 
-The repository that installs this Skill is the source of truth and keeps full git history. To roll back, check out the intended version and re-run the installer, or restore a timestamped snapshot under `~/.codex/backups/agentchat-code-offload-*/` if one was created during a prior manual migration. Do not remove an existing installation or any snapshot without first committing the current state to the repository.
+The repository that installs this Skill is the source of truth. To roll back, restore an explicitly selected revision or a timestamped snapshot under `~/.codex/backups/agentchat-code-offload-*/`. Preserve unrelated local changes and follow the current task's Git authorization.

@@ -26,7 +26,7 @@ export function resolveDeepSeekAnswerTimeout({
   if (provider?.target?.deep_thinking !== true) return baseTimeoutMs;
   const reservedOutputTokens = Number(provider?.target?.reserved_output_tokens);
   if (Number.isFinite(reservedOutputTokens) && reservedOutputTokens >= 300_000) {
-    return DEEPSEEK_DEEP_THINKING_EXTENDED_TIMEOUT_MS;
+    return Math.max(baseTimeoutMs, DEEPSEEK_DEEP_THINKING_EXTENDED_TIMEOUT_MS);
   }
   return Math.max(baseTimeoutMs, DEEPSEEK_DEEP_THINKING_DEFAULT_TIMEOUT_MS + 120_000);
 }
@@ -144,11 +144,12 @@ export async function runDeepSeekExpert({ provider, tab, promptPath, timeoutMs =
     },
   });
   const answer = answers.nth(previousAnswerCount);
-  const resolvedTimeoutMs = resolveDeepSeekAnswerTimeout({ provider, timeoutMs });
+  const generationTimeoutMs = resolveDeepSeekAnswerTimeout({ provider, timeoutMs });
   const text = await waitForAssistantAnswer({
     answer,
     stopButtons: [tab.playwright.getByRole('button', { name: /停止|Stop/i })],
-    timeoutMs: resolvedTimeoutMs,
+    timeoutMs,
+    generationTimeoutMs,
   });
   return {
     provider: 'DeepSeek',

@@ -1,11 +1,13 @@
 ---
 name: web-llm-page-extract
-description: 对单个明确的 http/https URL 执行 web-ingest 提取与临时暂存，在同一受控浏览器上下文中获取经过边界化的必要 DOM，使用 macOS 剪贴板粘贴到指定 Web-LLM，并只在独立 Web-LLM Thread 中返回带来源 URL 和提取摘要的结构化数据；网页上下文不得进入本地模型或协调 Agent。触发于需要把未知网页交给 Web-LLM 理解、抽取或核对时。
+description: 仅在用户明确要求网页内容与本地模型隔离，或明确指定外部 Web-LLM 处理单个 URL 时，执行有界 DOM、剪贴板和结构化回执流程。普通网页读取与一般研究不触发。
 ---
 
 # Web-LLM 页面提取
 
-这是一个 Web-LLM-only 流程：网页上下文只在受控浏览器和 Web-LLM Thread 内流转。它不调用本地模型，不把完整 DOM、页面正文、Cookie、存储内容或剪贴板内容复制到主协调 Agent。
+这是一个显式隔离流程，只在用户要求网页内容不进入本地模型，或指定外部 Web-LLM 作为网页处理目标时使用。网页上下文只在受控浏览器和独立 Web-LLM Thread 内流转。它不调用本地模型，不把完整 DOM、页面正文、Cookie、存储内容或剪贴板内容复制到主协调 Agent。
+
+普通公开 URL 应直接使用 Web 读取；仅有登录态、动态或视觉取证需求而没有外部模型隔离要求时，使用 `web-ingest`，不进入本流程。进入本流程后，以下同源、脱敏、单 Provider、结构化验证、临时清理与失败关闭边界全部保留。
 
 ## 真实运行入口
 

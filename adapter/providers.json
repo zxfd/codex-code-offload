@@ -4,7 +4,7 @@
   "routes": {
     "text": {
       "priority": ["chatgpt-sol-xhigh", "deepseek-expert", "qwen-max-text", "gemini-current"],
-      "local_fallback": false
+      "local_fallback": true
     },
     "multimodal": {
       "priority": ["chatgpt-sol-xhigh", "gemini-current", "qwen-max-multimodal"],

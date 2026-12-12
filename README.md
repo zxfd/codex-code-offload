@@ -8,11 +8,10 @@
 
 ```text
 Codex Desktop
-  -> 全局 AGENTS.md 路由判断（可选）
-  -> web-ingest standalone Skill（本仓库 skills/web-ingest/，先做本地页面预摄取）
-  -> web-llm-page-extract Skill（同上下文有界 DOM、系统剪贴板、结构化回执与终态清理）
+  -> 普通公开 URL 直接 Web 读取
+  -> web-ingest standalone Skill（登录态、动态页面、浏览器视觉证据或脱敏暂存）
+  -> web-llm-page-extract Skill（显式隔离或指定 Web-LLM 时使用）
   -> agentchat-code-offload 组合 Skill（本仓库 skill/，兼容入口并注入历史 Provider runner）
-  -> Luna model-routing Skill（本仓库 skills/luna-model-routing/，原生 subagents + Web-LLM 成本路由）
   -> codex-agentchat-offload Adapter（本仓库 adapter/，调用 repomix 打包）
   -> 临时 BROWSER_PROMPT_FILE + OFFLOAD_REQUEST_FILE
   -> web-provider-runner（本仓库 skill/scripts/）
@@ -43,7 +42,6 @@ cd codex-code-offload
 - `skill/` 软链到 `~/.codex/skills/agentchat-code-offload/`
 - `skills/web-ingest/` 软链到 `~/.agents/skills/web-ingest/`
 - `skills/web-llm-page-extract/` 软链到 `~/.agents/skills/web-llm-page-extract/`
-- `skills/luna-model-routing/` 软链到 `~/.agents/skills/luna-model-routing/`
 - `skills/repo-execution/` 软链到 `~/.agents/skills/repo-execution/`
 - `adapter/` 软链到 `~/.local/share/codex-code-offload/`（可用 `CODEX_CODE_OFFLOAD_HOME` 覆盖）
 - 创建状态目录 `~/.local/state/codex-web-reasoning/`
@@ -51,7 +49,7 @@ cd codex-code-offload
 
 所有源码路径均基于 `$HOME` 计算，不依赖本机用户名；换一台机器克隆后直接 `./install.sh` 即可。
 
-安装脚本会先拒绝覆盖已存在的非任务实体或指向其他目标的软链，再对 standalone Skill 执行完整性校验和本地健康检查。目标已存在且无法确认归属时保持原状并中止。
+安装脚本会拒绝覆盖已存在的非任务实体或指向其他目标的软链，确认各软链解析到本仓库源码，再对有运行入口的页面 Skill 执行本地健康检查。目标已存在且无法确认归属时保持原状并中止。
 
 ## 浏览器登录（一次性、手动）
 
@@ -68,17 +66,12 @@ ChatGPT 新会话加载时，当前思考强度控件可能比输入框更晚出
 
 需要同时传递长文本和图片时，可在单一 ChatGPT multimodal 路由上使用经过字节数与 SHA-256 回执校验的系统剪贴板文本；仍强制 `local_fallback: false`、唯一 Provider、结构化响应验证和逐张附件计数确认。若 ChatGPT 把长粘贴自动折叠为文本附件，Adapter 会通过“在文本字段中显示”还原其段落内容并再次校验原始哈希，避免把输入框暂时为空误判成粘贴失败。
 
-## 启用自动路由（可选）
-
-把 `config/agents-md-offload-block.md` 中的片段合并到你的全局 `AGENTS.md`，Codex 就会在大型分析任务
-上默认走本网关；不合并时仍可手动按 `skill/SKILL.md` 调用。
-
 ## 各 Skill 的边界
 
-- `skills/web-ingest/` 是网站无关的 standalone Skill：只接受单个 URL，负责本地文本/视觉信号、同源重定向、隐私阻断、临时暂存和清理。它不选择具体 Provider、不执行外传，也不静态依赖 `web-provider-runner.mjs`。
-- `skills/web-llm-page-extract/` 在 `web-ingest` 之上提供真实运行入口：调用方显式提供任务词组，脚本在同一 Chrome 标签内选出可见任务子树，写入并校验有界 DOM，经 macOS `text/plain` 剪贴板粘贴到唯一 ChatGPT Provider，严格验证本次新 JSON 回复，然后归档会话、关闭标签并清理临时工件。
+- 普通公开 URL 使用当前 Web 能力直接读取，不进入下面的浏览器暂存链。
+- `skills/web-ingest/` 只用于登录态、动态页面、受控浏览器视觉证据或任务级脱敏：接受单个 URL，负责本地文本/视觉信号、同源重定向、隐私阻断、临时暂存和清理。它不选择具体 Provider、不执行外传，也不静态依赖 `web-provider-runner.mjs`。
+- `skills/web-llm-page-extract/` 仅在用户明确要求网页内容与本地模型隔离，或指定外部 Web-LLM 时，在 `web-ingest` 之上提供真实运行入口。调用方显式提供任务词组，脚本在同一 Chrome 标签内选出可见任务子树，写入并校验有界 DOM，经 macOS `text/plain` 剪贴板粘贴到唯一 ChatGPT Provider，严格验证本次新 JSON 回复，然后归档会话、关闭标签并清理临时工件。
 - `skill/` 保留代码、日志、文档和图片推理所需的 Provider 适配器；页面到 Web-LLM 的完整闭环统一使用 `skills/web-llm-page-extract/`，其底层预摄取统一使用 `skills/web-ingest/`。
-- `skills/luna-model-routing/` 让主 Luna 保留实现、测试、Git 和最终验收，只把真正独立、读多写少的探索与核验交给原生 Codex subagents；超过 token gate 的重推理优先进入 `agentchat-code-offload`。它不使用 `codex_app__create_thread` 模拟 subagent，也不依赖 `clientThreadId` 解析。
 
 典型检查：
 
@@ -101,9 +94,8 @@ node /Users/gin/.agents/skills/web-llm-page-extract/scripts/health-check.mjs \
 
 ```text
 skill/     Codex Skill（SKILL.md + 浏览器自动化脚本）
-skills/    协作型路由 Skill 与稳定仓库执行规范
+skills/    页面提取 Skills 与稳定仓库执行规范
 adapter/   本地打包与安全边界 Adapter（codex-agentchat-offload.mjs + providers.json）
-config/    全局 AGENTS.md 路由片段
 install.sh  一键安装（软链 + npm install）
 uninstall.sh 卸载（仅移除软链与状态目录，不改动仓库文件）
 ```
@@ -128,7 +120,7 @@ Gemini 现已固化为“会话行菜单 → 删除 → 删除”清理，菜单
 
 DeepSeek 每次发送前还会确认“专家模式”和“深度思考”均已开启；任一控件无法确认，当前 Provider 失败并按既定路由继续。调用 runner 时必须传入 `browserChannel: "chrome"`。
 
-Web-LLM 普通回答默认等待 600 秒；开启深度思考后，Adapter 会按配置延长预算：350K 保留输出配置最长等待 900 秒，其他深度思考请求至少等待 720 秒，并继续以“停止回答”控件判断是否仍在生成。该预算用于避免把仍在生成的可用回答误判为超时，不等同于对外部 Provider 可用性的 99% 保证。
+Web-LLM 普通回答默认等待 180 秒，调用方显式提供的更长预算保持不变。DeepSeek 深度思考的 350K 保留输出配置允许至少 900 秒上限，其他深度思考请求允许至少 300 秒；只有实时“停止回答”控件仍显示生成中时才越过基础预算继续等待。
 
 ## 安全边界（摘要）
 

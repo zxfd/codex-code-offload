@@ -18,8 +18,6 @@ REPO_ROOT="$(cd -P "$(dirname "${SCRIPT_PATH}")" && pwd)"
 SKILL_DIR="${HOME}/.codex/skills/agentchat-code-offload"
 WEB_INGEST_SKILL_DIR="${HOME}/.agents/skills/web-ingest"
 WEB_LLM_PAGE_EXTRACT_SKILL_DIR="${HOME}/.agents/skills/web-llm-page-extract"
-ROUTING_SKILL_DIR="${HOME}/.agents/skills/luna-model-routing"
-ROUTING_SKILL_FILE="${ROUTING_SKILL_DIR}/SKILL.md"
 REPO_EXECUTION_SKILL_DIR="${HOME}/.agents/skills/repo-execution"
 REPO_EXECUTION_SKILL_FILE="${REPO_EXECUTION_SKILL_DIR}/SKILL.md"
 ADAPTER_DIR="${CODEX_CODE_OFFLOAD_HOME:-${HOME}/.local/share/codex-code-offload}"
@@ -33,7 +31,6 @@ log "Repo:    ${REPO_ROOT}"
 log "Skill:   ${SKILL_DIR}"
 log "Web ingest: ${WEB_INGEST_SKILL_DIR}"
 log "Web page extract: ${WEB_LLM_PAGE_EXTRACT_SKILL_DIR}"
-log "Routing: ${ROUTING_SKILL_DIR}"
 log "Repo rules: ${REPO_EXECUTION_SKILL_DIR}"
 log "Adapter: ${ADAPTER_DIR}"
 log "State:   ${STATE_DIR}"
@@ -68,50 +65,21 @@ link_dir() {
 link_dir "${REPO_ROOT}/skill" "${SKILL_DIR}"
 link_dir "${REPO_ROOT}/skills/web-ingest" "${WEB_INGEST_SKILL_DIR}"
 link_dir "${REPO_ROOT}/skills/web-llm-page-extract" "${WEB_LLM_PAGE_EXTRACT_SKILL_DIR}"
-link_dir "${REPO_ROOT}/skills/luna-model-routing" "${ROUTING_SKILL_DIR}"
 link_dir "${REPO_ROOT}/skills/repo-execution" "${REPO_EXECUTION_SKILL_DIR}"
 link_dir "${REPO_ROOT}/adapter" "${ADAPTER_DIR}"
-
-if [ ! -r "${ROUTING_SKILL_FILE}" ]; then
-  die "Routing Skill entrypoint is not readable: ${ROUTING_SKILL_FILE}"
-fi
-log "Routing Skill entrypoint verified: ${ROUTING_SKILL_FILE}"
 
 if [ ! -r "${REPO_EXECUTION_SKILL_FILE}" ]; then
   die "Repository execution Skill entrypoint is not readable: ${REPO_EXECUTION_SKILL_FILE}"
 fi
 log "Repository execution Skill entrypoint verified: ${REPO_EXECUTION_SKILL_FILE}"
 
-SKILL_INTEGRITY_CHECK="${REPO_EXECUTION_SKILL_DIR}/scripts/verify-installed-skill.mjs"
-if [ ! -r "${SKILL_INTEGRITY_CHECK}" ]; then
-  die "Skill integrity checker is not readable: ${SKILL_INTEGRITY_CHECK}"
-fi
-node "${SKILL_INTEGRITY_CHECK}" \
-  --source "${REPO_ROOT}/skills/repo-execution" \
-  --installed "${REPO_EXECUTION_SKILL_DIR}" \
-  || die "Repository execution Skill install integrity check failed"
-node "${SKILL_INTEGRITY_CHECK}" \
-  --source "${REPO_ROOT}/skills/luna-model-routing" \
-  --installed "${ROUTING_SKILL_DIR}" \
-  || die "Routing Skill install integrity check failed"
-node "${SKILL_INTEGRITY_CHECK}" \
-  --source "${REPO_ROOT}/skills/web-ingest" \
-  --installed "${WEB_INGEST_SKILL_DIR}" \
-  || die "Standalone web-ingest Skill install integrity check failed"
-node "${SKILL_INTEGRITY_CHECK}" \
-  --source "${REPO_ROOT}/skills/web-llm-page-extract" \
-  --installed "${WEB_LLM_PAGE_EXTRACT_SKILL_DIR}" \
-  || die "Web-LLM page-extract Skill install integrity check failed"
-node "${ROUTING_SKILL_DIR}/scripts/health-check.mjs" \
-  --root "${ROUTING_SKILL_DIR}" \
-  || die "Routing Skill runtime entry health check failed"
 node "${WEB_INGEST_SKILL_DIR}/scripts/health-check.mjs" \
   --root "${WEB_INGEST_SKILL_DIR}" \
   || die "Standalone web-ingest Skill runtime entry health check failed"
 node "${WEB_LLM_PAGE_EXTRACT_SKILL_DIR}/scripts/health-check.mjs" \
   --root "${WEB_LLM_PAGE_EXTRACT_SKILL_DIR}" \
   || die "Web-LLM page-extract Skill runtime entry health check failed"
-log "Installed Skill resources and runtime entries verified"
+log "Installed Skill symlink targets and runtime entries verified"
 
 mkdir -p "${STATE_DIR}"
 log "State directory ready: ${STATE_DIR}"
@@ -126,9 +94,7 @@ Remaining one-time manual steps:
   1. Sign in to ChatGPT, DeepSeek, Qwen, and Gemini in the browser you want
      Codex to drive. The adapters reuse existing logged-in sessions; no API
      keys are used.
-  2. To make Codex offload large tasks automatically, append the routing block
-     from config/agents-md-offload-block.md to your global AGENTS.md.
-  3. Optional: set CODEX_CODE_OFFLOAD_HOME if the adapter is installed outside
+  2. Optional: set CODEX_CODE_OFFLOAD_HOME if the adapter is installed outside
      ~/.local/share/codex-code-offload.
 
 To remove the installation, run: ./uninstall.sh
